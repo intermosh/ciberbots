@@ -1,0 +1,27 @@
+{
+  "name": "ciberdelia-bots",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bots presenciales para Ciberdelia: pre-rellenan la venue, se quedan quietos cerca del punto de encuentro y tiran gestos ocasionales. Deploy en Vercel con cron + handoff por token.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "bots": "tsx scripts/bots.ts",
+    "tick": "tsx scripts/tick.ts",
+    "mock": "tsx scripts/mock-server.ts",
+    "status": "tsx scripts/status.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/ws": "^8.5.10",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.9"
+  }
+}

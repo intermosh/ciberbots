@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.local
+codes.txt
+.kv-state.json
+.vercel/
+*.log
+dist/
+coverage/
