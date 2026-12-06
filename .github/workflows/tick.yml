@@ -1,0 +1,82 @@
+# Tick del cron de Ciberdelia Bots.
+#
+# El plan Hobby de Vercel no permite crons por minuto, así que este workflow de
+# GitHub Actions dispara `GET /api/cron/tick` cada minuto: es el reemplazo gratis
+# del cron nativo (equivalente a cron-job.org, pero sin cuenta extra).
+#
+# Requiere un secret del repositorio: CRON_SECRET
+#   GitHub → Settings → Secrets and variables → Actions → New repository secret
+# Si el secret falta, los pasos hacen skip: el workflow no falla, solo avisa.
+
+name: ciberdelia-tick
+
+on:
+  schedule:
+    - cron: '* * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: ciberdelia-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: ¿Hay CRON_SECRET configurado?
+        id: pre
+        env:
+          SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -n "$SECRET" ]; then
+            echo "have=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=0" >> "$GITHUB_OUTPUT"
+            echo "::warning::Falta el secret CRON_SECRET en el repo: el tick no se dispara."
+          fi
+
+      - name: Disparar tick
+        if: steps.pre.outputs.have == '1'
+        env:
+          SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -u
+          code=$(curl -sS -o tick.json -w '%{http_code}' --max-time 120 \
+            -H "Authorization: Bearer $SECRET" \
+            "https://ciberdelia-bots.vercel.app/api/cron/tick" || echo 000)
+          echo "tick HTTP $code"
+          head -c 800 tick.json || true
+          echo
+          case "$code" in
+            200) ;;
+            401) echo "::error::401: el CRON_SECRET del repo no coincide con el de Vercel."; exit 1 ;;
+            *)   echo "::error::el tick devolvió HTTP $code"; exit 1 ;;
+          esac
+
+      - name: Leer status (resumen)
+        if: always() && steps.pre.outputs.have == '1'
+        run: |
+          set -u
+          code=$(curl -sS -o status.json -w '%{http_code}' --max-time 60 \
+            "https://ciberdelia-bots.vercel.app/api/status?format=json" || echo 000)
+          echo "status HTTP $code"
+          node -e '
+            const fs = require("fs");
+            let s;
+            try { s = JSON.parse(fs.readFileSync("status.json", "utf8")); }
+            catch { console.log("status no parseable (login de Vercel o error 500)"); process.exit(0); }
+            const bots = Array.isArray(s.bots) ? s.bots : [];
+            const venue = bots.filter((b) => b.stage === "venue").length;
+            const conn = bots.filter((b) => b.connected).length;
+            const pos = bots.filter((b) => b.pos).map((b) => b.pos.x + "," + b.pos.y);
+            const g = bots.map((b) => b.nextGestureInS).filter((x) => x !== null);
+            console.log("RESUMEN", JSON.stringify({
+              ok: s.ok, enabled: s.enabled, kv: s.kv, round: s.round,
+              bots: bots.length, venue: venue, conectados: conn,
+              pool: s.pool, errores: (s.errores || []).length,
+              posiciones: Array.from(new Set(pos)).slice(0, 12),
+              nextGestureIn: g.slice(0, 10)
+            }));
+            if ((s.errores || []).length) console.log("ERRORES", JSON.stringify(s.errores.slice(0, 5)));
+          '
